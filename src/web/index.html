@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ServiceMate · FitZone — chat + live trace</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --panel: #ffffff; --ink: #1d2433; --muted: #6b7385; --line: #e2e5eb;
+    --accent: #2563eb; --bot: #eef2f7; --me: #2563eb; --ok: #15803d; --bad: #b91c1c; --warn: #b45309;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg);
+         display: flex; flex-direction: column; }
+  header { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 10px 16px; background: var(--panel);
+           border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0 14px 6px 0; white-space: nowrap; }
+  header h1 small { color: var(--muted); font-weight: 400; }
+  label { display: flex; flex-direction: column; font-size: 11px; color: var(--muted); gap: 2px; }
+  select, input, button { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  #sessionInfo { font-size: 12px; color: var(--muted); margin-left: auto; text-align: right; padding-bottom: 4px; }
+  main { flex: 1; display: grid; grid-template-columns: minmax(340px, 1fr) minmax(380px, 1.2fr); gap: 12px; padding: 12px; min-height: 0; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; min-height: 0; }
+  section > h2 { font-size: 13px; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
+  section > h2 .spacer { flex: 1; }
+  section > h2 label { flex-direction: row; align-items: center; font-weight: 400; font-size: 12px; }
+  section > h2 button { padding: 3px 8px; font-size: 12px; }
+  #chat { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .msg { flex-shrink: 0; max-width: 82%; padding: 8px 12px; border-radius: 14px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.bot { background: var(--bot); align-self: flex-start; border-bottom-left-radius: 4px; }
+  .msg.me { background: var(--me); color: #fff; align-self: flex-end; border-bottom-right-radius: 4px; }
+  .msg.err { background: #fde8e8; color: var(--bad); align-self: stretch; max-width: none; font-size: 13px; }
+  .msg.thinking { color: var(--muted); font-style: italic; }
+  #confirmBar { display: none; gap: 8px; align-items: center; padding: 8px 14px; border-top: 1px solid var(--line); background: #fffbeb; font-size: 13px; }
+  #confirmBar.show { display: flex; }
+  #confirmBar span { flex: 1; }
+  #confirmBar .yes { background: var(--ok); border-color: var(--ok); color: #fff; }
+  #confirmBar .no { color: var(--bad); }
+  form#send { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
+  form#send input { flex: 1; }
+  #trace { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; font-size: 12.5px; }
+  .turn { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex-shrink: 0; }
+  .turn > .head { background: #f8fafc; padding: 6px 10px; font-weight: 600; border-bottom: 1px solid var(--line); display: flex; gap: 8px; }
+  .turn > .head .q { font-weight: 400; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ev { display: grid; grid-template-columns: 74px 1fr; gap: 8px; padding: 5px 10px; border-bottom: 1px dashed var(--line); }
+  .ev:last-child { border-bottom: 0; }
+  .tag { font: 600 10.5px var(--mono); padding: 2px 6px; border-radius: 4px; text-align: center; align-self: start; color: #fff; }
+  .t-LLM { background: #7c3aed; } .t-BUDGET { background: #0e7490; } .t-TOOL { background: #2563eb; }
+  .t-CHECK, .t-RECOVERY { background: #b45309; } .t-GUARD { background: #be123c; } .t-MEMORY { background: #047857; }
+  .t-STATE, .t-SESSION, .t-RUN { background: #475569; } .t-GRAPH { background: #0f766e; } .t-FAST { background: #65a30d; } .t-MEMBER { background: #94a3b8; } .t-BOT { background: #1d2433; }
+  .body .kv { font-family: var(--mono); font-size: 11.5px; color: #334155; word-break: break-word; }
+  .body .k { color: var(--muted); }
+  .body .txt { margin-top: 2px; color: #475569; font-family: var(--mono); font-size: 11px; white-space: pre-wrap; word-break: break-word;
+               max-height: 5.5em; overflow: hidden; }
+  .body .txt.open { max-height: none; }
+  .ok { color: var(--ok); font-weight: 600; } .bad { color: var(--bad); font-weight: 600; }
+  .cut { background: #fef3c7; border-radius: 4px; padding: 1px 4px; color: var(--warn); font-weight: 600; }
+  .raw { display: none; grid-column: 1 / -1; font: 10.5px var(--mono); color: var(--muted); white-space: pre-wrap; word-break: break-all;
+         background: #f8fafc; padding: 4px 6px; border-radius: 4px; }
+  #trace.showraw .raw { display: block; }
+  .summary { background: #f1f5f9; padding: 6px 10px; font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .summary b { font-variant-numeric: tabular-nums; }
+  .empty { color: var(--muted); text-align: center; margin-top: 30px; }
+  /* plain-English steps + token bar (built only from the real log events of this message) */
+  .steps { padding: 8px 10px 6px; border-bottom: 1px solid var(--line); background: #fff; }
+  .steps h3, .logs > summary { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 4px; font-weight: 600; }
+  .steps ol { margin: 0; padding-left: 22px; }
+  .steps li { padding: 2px 4px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+  .steps li:hover { background: #f1f5f9; }
+  .steps li .ref { color: var(--muted); font: 10.5px var(--mono); margin-left: 6px; }
+  .steps li.ai { } .steps li.code b.who { color: #047857; } .steps li.ai b.who { color: #7c3aed; }
+  .steps li.warn { color: var(--warn); } .steps li.badl { color: var(--bad); } .steps li.good { color: var(--ok); }
+  .steps li.wait { color: var(--warn); font-weight: 600; }
+  .logs > summary { cursor: pointer; padding: 6px 10px; margin: 0; background: #f8fafc; border-bottom: 1px solid var(--line); }
+  .ev .num { display: block; font: 10px var(--mono); color: var(--muted); text-align: center; margin-top: 2px; }
+  .ev.flash { animation: flash 1.6s; }
+  @keyframes flash { 0%, 40% { background: #fef9c3; } 100% { background: transparent; } }
+  .tbar { margin: 4px 0 6px; }
+  /* fixed token meter above the chat: latest message's largest prompt + one mark per message */
+  #meter { padding: 8px 14px 6px; border-bottom: 1px solid var(--line); background: #fbfcfe; font-size: 12px; }
+  #meter .mhead { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  #meter .mhead b { font-variant-numeric: tabular-nums; }
+  #meter .mnote { color: var(--muted); }
+  #meter .tbar { margin: 4px 0 2px; } #meter .tbar .bar { height: 20px; }
+  #meter .tbar .legend { font-size: 10.5px; }
+  #meter.cutflash .tbar .bar { animation: cutflash 1.2s 2; }
+  @keyframes cutflash { 0%, 100% { box-shadow: none; } 50% { box-shadow: 0 0 0 3px #fca5a5; } }
+  #hist { display: flex; align-items: flex-end; gap: 3px; height: 50px; margin-top: 6px; position: relative;
+          border-bottom: 1px solid #cbd5e1; overflow: hidden; padding-right: 34px; }
+  #hist .lim { position: absolute; left: 0; right: 0; border-top: 2px dashed #ef4444; pointer-events: none; }
+  #hist .lim span { position: absolute; right: 0; top: -12px; font-size: 9px; color: var(--bad); }
+  #hist .h { width: 14px; flex-shrink: 0; background: #64748b; border-radius: 2px 2px 0 0; cursor: pointer; }
+  #hist .h.last { background: var(--accent); } #hist .h.cut { background: var(--bad); }
+  #hist .h.noai { background: #a3e635; height: 3px !important; }
+  #meter .hcap { color: var(--muted); font-size: 10.5px; margin-top: 2px; }
+  .tbar .bar { display: flex; height: 16px; border-radius: 4px; overflow: hidden; border: 1px solid #cbd5e1; background: #fff; position: relative; }
+  .tbar .seg { height: 100%; min-width: 1px; }
+  .tbar .free { background: repeating-linear-gradient(90deg, #f8fafc 0 6px, #eef2f7 6px 7px); }
+  .tbar .ovh { background: #cbd5e1; }
+  .tbar .reserve { background: repeating-linear-gradient(45deg, #e2e8f0 0 4px, #f8fafc 4px 8px); }
+  .tbar .cutseg { background: repeating-linear-gradient(45deg, #fecaca 0 4px, #ef4444 4px 6px); }
+  .tbar .limit { width: 2px; background: #111827; }
+  .tbar .legend { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11px; color: #475569; margin-top: 3px; }
+  .tbar .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 3px; vertical-align: -1px; }
+  .tbar .cutnote { font-size: 12px; color: var(--bad); font-weight: 600; margin-top: 2px; }
+  footer { text-align: center; font-size: 11px; color: var(--muted); padding: 0 0 8px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>ServiceMate <small>· FitZone gym</small></h1>
+  <label>Member
+    <select id="member"></select>
+  </label>
+  <label id="otherWrap" style="display:none">Member ID
+    <input id="otherId" placeholder="e.g. M007" size="7">
+  </label>
+  <label>Method <select id="method"></select></label>
+  <label>Date <input id="date" type="date" value="2026-12-08"></label>
+  <label>Time <input id="time" type="time" value="10:00"></label>
+  <button id="newBtn" class="primary">New session</button>
+  <div id="sessionInfo">No session yet</div>
+</header>
+
+<main>
+  <section>
+    <h2>Chat</h2>
+    <div id="meter"><div class="mhead"><b>Context window</b>
+      <span class="mnote" id="mText">fills in after the first message: the largest prompt sent to the AI for that message, out of 3,000 tokens</span></div>
+      <div id="mBar"></div>
+      <div id="hist" title="one mark per message"></div>
+      <div class="hcap" id="hCap">History: one mark per message (height = largest prompt, dashed line = the limit; red = something was cut, green dot = answered by code, no AI).</div></div>
+    <div id="chat"><div class="empty">Pick a member and method, then press <b>New session</b>.</div></div>
+    <div id="confirmBar"><span id="confirmText"></span>
+      <button class="yes" id="yesBtn">Confirm</button><button class="no" id="noBtn">Cancel</button></div>
+    <form id="send"><input id="text" placeholder="Type a message and press Enter…" autocomplete="off" disabled>
+      <button class="primary" id="sendBtn" disabled>Send</button></form>
+  </section>
+
+  <section>
+    <h2>Live trace <span class="spacer"></span>
+      <label><input type="checkbox" id="rawToggle"> show raw log lines</label>
+      <button id="clearBtn">Clear trace</button></h2>
+    <div id="trace"><div class="empty">Every AI call, tool call, budget cut and guard appears here, one block per message.</div></div>
+  </section>
+</main>
+<footer>Local demo only (127.0.0.1). Personal details are masked in the trace exactly as in <code>logs/web.log</code>.</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+let busy = false, turnNo = 0;
+
+async function api(path, body) {
+  const r = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
+  let data = {};
+  try { data = await r.json(); } catch (e) { throw new Error("The server did not answer properly. Is `python -m src.web` still running?"); }
+  if (!r.ok) throw new Error(data.error || `Server error ${r.status}`);
+  return data;
+}
+
+async function loadMembers() {
+  try {
+    const d = await api("/members");
+    $("member").innerHTML = d.members.map(m =>
+      `<option value="${m.id}">${m.id} · ${esc(m.first_name)} · ${m.plan}${m.status !== "active" ? " (" + m.status + ")" : ""}</option>`
+    ).join("") + `<option value="__other">Other…</option>`;
+    $("method").innerHTML = Object.entries(d.methods).map(([k, v]) => `<option value="${k}" ${k === "5" ? "selected" : ""}>${esc(v)}</option>`).join("");
+  } catch (e) { addMsg("err", e.message); }
+}
+$("member").onchange = () => { $("otherWrap").style.display = $("member").value === "__other" ? "" : "none"; };
+
+function addMsg(role, text) {
+  const chat = $("chat");
+  chat.querySelector(".empty")?.remove();
+  const div = document.createElement("div");
+  div.className = "msg " + role;
+  div.textContent = text;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return div;
+}
+
+function setPending(p) {
+  $("confirmBar").classList.toggle("show", !!p);
+  $("confirmText").textContent = p ? "Waiting for your OK: " + (p.summary || p.tool) : "";
+}
+
+function setBusy(b) {
+  busy = b;
+  $("text").disabled = b || !window.sessionOn; $("sendBtn").disabled = b || !window.sessionOn;
+  $("yesBtn").disabled = b; $("noBtn").disabled = b; $("newBtn").disabled = b;
+}
+
+// ---------- trace rendering ----------
+const KEYS = {   // which fields to show first for each kind (the rest follow)
+  LLM: ["purpose", "prompt_tokens", "completion_tokens", "latency_ms", "finish_reason", "within_limit", "error"],
+  BUDGET: ["used", "limit", "sections", "cut", "cut_tokens", "shrunk", "strategy"],
+  TOOL: ["tool", "args", "phase", "ok", "error", "summary", "attempt"],
+  CHECK: ["ok", "errors", "attempt"], RECOVERY: ["success", "attempts"],
+};
+const HIDE = {LLM: ["model", "temperature", "max_tokens", "counted_prompt_tokens", "cost_usd"], BOT: []};
+
+function fmt(v) {
+  if (v === null || v === undefined) return "-";
+  if (Array.isArray(v) && !v.length) return "-";
+  if (typeof v === "object") return Array.isArray(v) ? v.map(fmt).join(", ") : Object.entries(v).map(([k, x]) => `${k}:${fmt(x)}`).join(", ");
+  return String(v);
+}
+function kv(k, v, kind) {
+  let val = esc(fmt(v));
+  if ((k === "ok" || k === "success" || k === "within_limit") && v !== null && v !== undefined) val = `<span class="${v ? "ok" : "bad"}">${val}</span>`;
+  if (k === "error" && v) val = `<span class="bad">${val}</span>`;
+  if (kind === "BUDGET" && (k === "cut" || k === "shrunk" || k === "cut_tokens") && v && v !== "-" && (!Array.isArray(v) || v.length)) val = `<span class="cut">${val}</span>`;
+  if (kind === "LLM" && k === "latency_ms" && typeof v === "number") val = (v / 1000).toFixed(2) + " s";
+  if (kind === "BUDGET" && k === "used") return `<span class="k">used</span> <b>${val}</b>`;
+  if (kind === "BUDGET" && k === "limit") return `/ <b>${val}</b>`;
+  return `<span class="k">${esc(k)}=</span>${val}`;
+}
+function evHtml(e, i, tno) {
+  const f = e.fields || {}, kind = e.kind;
+  if (kind === "MEMBER" || kind === "BOT") return "";   // shown as chat bubbles + summary
+  const first = (KEYS[kind] || []).filter(k => k in f);
+  const rest = Object.keys(f).filter(k => !first.includes(k) && !(HIDE[kind] || []).includes(k));
+  let body = [...first, ...rest].map(k => kv(k, f[k], kind)).join("  ");
+  if (kind === "TOOL" && !f.phase) body = `<span class="k">phase=</span>read  ` + body;
+  const text = e.text ? `<div class="txt" title="click to expand" onclick="this.classList.toggle('open')">${esc(e.text)}</div>` : "";
+  const label = kind === "LLM" ? `LLM` : kind;
+  return `<div class="ev" id="ev-${tno}-${i}"><div><span class="tag t-${kind}">${label}</span><span class="num">log ${i + 1}</span></div><div class="body"><div class="kv">${body}</div>${text}</div>
+          <div class="raw">${esc(e.raw)}</div></div>`;
+}
+function summaryHtml(trace) {
+  const bot = [...trace].reverse().find(e => e.kind === "BOT");
+  if (!bot) return "";
+  const f = bot.fields || {};
+  const tot = (f.prompt_tokens || 0) + (f.completion_tokens || 0);
+  const cuts = trace.filter(e => e.kind === "BUDGET" && e.fields?.cut && e.fields.cut !== "-" && (!Array.isArray(e.fields.cut) || e.fields.cut.length)).length;
+  return `<div class="summary"><span>AI calls <b>${f.llm_calls ?? 0}</b></span>
+    <span>tokens <b>${tot}</b> (${f.prompt_tokens || 0} in / ${f.completion_tokens || 0} out)</span>
+    <span>time <b>${((f.latency_ms || 0) / 1000).toFixed(2)} s</b></span>
+    <span>repairs <b>${f.repairs ?? 0}</b></span>
+    <span>fallback <b class="${f.fallback ? "bad" : "ok"}">${f.fallback ? "yes" : "no"}</b></span>
+    <span>prompts cut <b>${cuts}</b></span>
+    ${f.pending ? `<span>pending <b>${esc(f.pending)}</b></span>` : ""}
+    ${f.executed ? `<span>executed <b class="ok">${esc(fmt(f.executed))}</b></span>` : ""}</div>`;
+}
+// ---------- layer 2: the same events in plain words (one step per real log line, nothing invented) ----------
+const SECTION = {   // prompt piece -> plain name + colour (the piece names come from src/budget.py / manager)
+  system: ["rules + tool list", "#64748b"], profile: ["member profile", "#0ea5e9"], dates: ["dates", "#38bdf8"],
+  request: ["the request so far", "#a855f7"], form: ["pre-check form", "#c084fc"], memory: ["long-term memory", "#10b981"],
+  summary: ["chat summary", "#f59e0b"], turn: ["recent chat", "#fb923c"], user: ["your message", "#2563eb"],
+  step: ["AI's last step", "#8b5cf6"], obs: ["tool results", "#14b8a6"], next: ["instruction", "#94a3b8"],
+  instruction: ["instruction", "#94a3b8"], repair: ["repair note", "#ef4444"], pending: ["change waiting for yes", "#eab308"],
+  alert: ["alert", "#be123c"],
+};
+const CONTEXT = 3000, RESERVE = 400;   // the special challenge: whole call <= 3,000 tokens, 400 kept for the reply
+const TOOLNAME = {view_schedule: "the class timetable", get_my_bookings: "your bookings", get_my_membership: "your membership",
+  list_memories: "what is remembered about you", book_class: "book a class", cancel_booking: "cancel a booking",
+  freeze_membership: "freeze the membership", save_memory: "save a memory", forget_memory: "forget a memory"};
+const PURPOSE = {agent_step: "to decide the next step", repair: "to fix its previous answer", memory_edit: "to rewrite the memory paragraph",
+  summarize: "to shorten older chat into a summary (housekeeping, keeps the prompt small)"};
+const isEmpty = v => v === null || v === undefined || v === "-" || v === "" || (Array.isArray(v) && !v.length) ||
+  (typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length);
+const list = v => isEmpty(v) ? [] : Array.isArray(v) ? v : String(v).split(",");
+const n = v => Number(v || 0).toLocaleString("en-US");
+
+function tokenBar(f) {
+  const sec = (f.sections && typeof f.sections === "object") ? f.sections : {};
+  const limit = Number(f.limit || 0), kept = Object.values(sec).reduce((a, b) => a + Number(b), 0);
+  const free = Math.max(0, limit - kept), ovh = Math.max(0, CONTEXT - RESERVE - limit);
+  const cutTok = Number(f.cut_tokens || 0), cuts = list(f.cut);
+  const total = CONTEXT + cutTok, pct = x => (100 * x / total).toFixed(3) + "%";
+  const segs = Object.entries(sec).map(([k, v]) => {
+    const [name, col] = SECTION[k] || [k, "#94a3b8"];
+    return `<span class="seg" style="width:${pct(v)};background:${col}" title="${esc(name)}: ${v} tokens"></span>`;
+  }).join("") +
+    `<span class="seg free" style="width:${pct(free)}" title="free: ${free} tokens"></span>` +
+    `<span class="seg ovh" style="width:${pct(ovh)}" title="chat template: ${ovh} tokens"></span>` +
+    `<span class="seg reserve" style="width:${pct(RESERVE)}" title="kept for the reply: ${RESERVE} tokens"></span>` +
+    (cutTok ? `<span class="limit" title="3,000-token limit"></span><span class="seg cutseg" style="width:${pct(cutTok)}" title="cut: ${cutTok} tokens"></span>` : "");
+  const legend = Object.entries(sec).map(([k, v]) => {
+    const [name, col] = SECTION[k] || [k, "#94a3b8"];
+    return `<span><i style="background:${col}"></i>${esc(name)} ${v}</span>`;
+  }).join("") + `<span><i class="free" style="border:1px solid #cbd5e1"></i>free ${free}</span>` +
+    `<span><i style="background:#cbd5e1"></i>chat template ${ovh}</span><span><i class="reserve" style="border:1px solid #cbd5e1"></i>reply ${RESERVE}</span>`;
+  let note = "";
+  if (cuts.length) {
+    note = `<div class="cutnote">✂ Cut to fit: ${cuts.length} piece${cuts.length > 1 ? "s" : ""}` +
+      (f.cut_tokens !== undefined ? `, ${n(cutTok)} tokens` : "") + ` (${esc(cuts.join(", "))})` +
+      ` · "turn-N" = an older chat message` + `</div>`;
+  }
+  if (!isEmpty(f.shrunk)) note += `<div class="cutnote">Shortened to fit: ${esc(list(f.shrunk).join(", "))}</div>`;
+  return `<div class="tbar"><div class="bar">${segs}</div><div class="legend">${legend}</div>${note}</div>`;
+}
+
+function stepFor(e) {   // -> [css class, html] or null (= no step for this event)
+  const f = e.fields || {}, ev = e.event, tool = f.tool, tn = TOOLNAME[tool] || tool;
+  const code = h => ["code", `<b class="who">Code:</b> ${h}`], ai = h => ["ai", `<b class="who">AI:</b> ${h}`];
+  switch (e.kind) {
+    case "SESSION": return ["", `Session started: ${f.agent === "langgraph" ? "Method 5" : f.agent === "baseline" ? "Method 4" : f.prereq === "on" ? "Method 3"
+        : String(f.ltm || "").startsWith("rows") ? "Method 1" : "Method 2"}` +
+      (f.resumed ? " · picked up where the last visit stopped" : "") + (!isEmpty(f.pending) ? ` · a change is still waiting: ${esc(f.pending)}` : "")];
+    case "MEMBER": return null;
+    case "GRAPH":
+      if (f.node === "gate") return f.decision === "to_model" ? code("not a simple request, so the AI is asked")
+        : code({code_options: "answered by code, no AI call (listed the matching classes)", code_ask: "answered by code, no AI call (asked for the missing detail)",
+                code_pending: "prepared the change by code, no AI call", code_answer: "answered by code, no AI call"}[f.decision] || `answered by code (${esc(f.decision)})`);
+      if (f.node === "resume") return code(`picked up the paused change (${esc(TOOLNAME[f.waiting_for] || f.waiting_for)})`);
+      if (f.node === "confirm") return f.answer === "yes" ? ["good", `You said <b>yes</b>, so the change is carried out`]
+        : f.answer === "no" ? ["", `You said <b>no</b>, so nothing is changed`] : ["", `New message while a change waits; the change stays waiting`];
+      if (f.node === "think") return f.next === "act" ? ai(`decided to look up ${esc(tn)}`)
+        : f.next === "propose" ? ai(`decided to ${esc(tn)}, which needs your OK first`)
+        : f.next === "completion_check" ? null   // already told by the completion_check line just before
+        : f.next === "answer" ? ai("ready to answer") : ai(`next: ${esc(f.next)}`);
+      if (f.node === "finish") return code("final checks on the reply (honesty, refusal reason)");
+      return ["", `Graph step: ${esc(f.node)}`];
+    case "FAST":
+      return code({my_bookings: "fast lane: looked up your bookings directly (no AI)", book_slot: `fast lane: found the exact class (${esc(f.slot)}) directly (no AI)`,
+                   ask_day_and_time: "fast lane: asked which day and time (no AI)", no_such_time: "fast lane: that class doesn't run then, listed the real times (no AI)"}[f.decision]
+                  || `fast lane: ${esc(f.decision)}`);
+    case "BUDGET": return ["", `<b>Built the prompt:</b> ${n(f.used)} of ${n(f.limit)} tokens` +
+      (list(f.cut).length ? `, <span class="bad">some pieces cut</span>` : ", nothing cut") + tokenBar(f)];
+    case "LLM":
+      if (f.error) return ["badl", `AI call failed: ${esc(String(f.error).slice(0, 90))}`];
+      return ai(`answered ${PURPOSE[f.purpose] || esc(f.purpose)} in ${((f.latency_ms || 0) / 1000).toFixed(1)} s ` +
+        `(${n(f.prompt_tokens)} tokens in, ${n(f.completion_tokens)} out)` + (f.finish_reason === "length" ? ` <span class="bad">· ran out of reply space</span>` : ""));
+    case "CHECK":
+      if (ev === "completion_check") return code(`the AI drafted a reply; before it goes out, the AI is sent back once to re-check all ${f.parts ?? "?"} part${f.parts == 1 ? "" : "s"} of your request (changes made so far: ${f.done ?? 0})`);
+      if (ev === "prereq") return code({blocked: "pre-check stopped the change: a detail is missing", mismatch: "pre-check stopped the change: it doesn't match what you said",
+        needless_ask: "pre-check: the AI asked for a detail you already gave, so that question is dropped", show_options_first: "pre-check: show the options before asking",
+        form_continued: "pre-check: your answer continues the open request", slot_matches_request: "pre-check: the class matches what you asked for"}[f.decision] || `pre-check: ${esc(f.decision)}`);
+      if (f.fix) return code(`applied fix ${esc(String(f.fix).split("_")[0])} (${esc(String(f.fix).split("_").slice(1).join(" "))})`);
+      return f.ok ? ["good", `Code checked the AI's answer: valid ✓`]
+        : ["warn", `Code rejected the AI's answer: ${esc(list(f.errors).join("; ").slice(0, 120))}. Asking it to fix this`];
+    case "RECOVERY": return f.success ? ["good", `Repaired after ${f.attempts} attempt${f.attempts > 1 ? "s" : ""} ✓`] : ["badl", `Could not repair, so a safe fallback reply is used`];
+    case "TOOL":
+      if (f.blocked === "repeat") return ["warn", `Code blocked a repeated call to ${esc(tn)}`];
+      if (f.phase === "proposed") return ["wait", `⏸ Prepared: ${esc(f.summary || tn)}. Waiting for your yes`];
+      if (f.phase === "execute") return f.ok ? ["good", `✓ Done: ${esc(tn)}` + (f.idempotent_skip ? " (already done, not repeated)" : "")]
+        : ["badl", `✗ ${esc(tn)} failed: ${esc(f.error)}`];
+      if (f.phase === "check") return ["badl", `Refused by a gym rule: ${esc(f.error)}`];
+      return f.ok ? code(`looked up ${esc(tn)}` + (isEmpty(f.args) ? "" : ` (${esc(fmt(f.args))})`)) : ["badl", `Looking up ${esc(tn)} failed: ${esc(f.error)}`];
+    case "MEMORY": return code(f.op === "forget" ? `memory updated: ${f.removed} item(s) forgotten` : `memory paragraph saved (${f.words} words)`);
+    case "GUARD":
+      return ["warn", {injection_guard: `Blocked an attempt to override the rules (attempt ${f.attempts})`, honesty_guard: "Honesty check: the reply was corrected so it doesn't claim something that didn't happen",
+        refusal_reason_added: "Added the gym rule's reason to the refusal", same_day_rule: "Same-day rule: checked the class hasn't started / is not too soon",
+        time_options: `Code listed the classes at ${esc(f.time)} (no AI)`}[ev] || `Guard: ${esc(ev)}`];
+    case "STATE": return ["", {small_talk_dropped: "Small talk: not kept in memory", pending_declined: "The waiting change was cancelled",
+        pattern_suggested: "Noticed a habit and offered to remember it"}[ev] || `State: ${esc(ev)}`];
+    case "BOT": {
+      const parts = [`Replied in ${((f.latency_ms || 0) / 1000).toFixed(1)} s (AI calls to work out the answer: ${f.llm_calls ?? 0})`];
+      if (f.fallback) parts.push(`<span class="bad">fallback reply</span>`);
+      if (!isEmpty(f.pending)) parts.push(`<b>waiting for your yes/no</b>`);
+      return [isEmpty(f.pending) ? "" : "wait", parts.join(" · ")];
+    }
+  }
+  return ["", `${esc(e.kind)}${ev ? " " + esc(ev) : ""}`];
+}
+
+// ---------- fixed meter: from the same BUDGET log lines ----------
+const hist = [];
+function biggestBudget(trace) {
+  const b = trace.filter(e => e.kind === "BUDGET");
+  if (!b.length) return null;
+  return b.find(e => list(e.fields.cut).length || !isEmpty(e.fields.shrunk))
+      || b.reduce((a, e) => Number(e.fields.used) > Number(a.fields.used) ? e : a);
+}
+function updateMeter(trace, tno, label) {
+  const b = biggestBudget(trace), calls = trace.filter(e => e.kind === "BUDGET").length;
+  const f = b ? b.fields : null, cut = f && list(f.cut).length > 0;
+  hist.push({tno, used: f ? Number(f.used) : 0, limit: f ? Number(f.limit) : 0, cut, label});
+  if (f) {
+    $("mText").innerHTML = `message #${tno}: largest prompt <b>${n(f.used)}</b> of ${n(f.limit)} usable tokens` +
+      ` (${calls} AI call${calls === 1 ? "" : "s"})` + (cut ? ` · <span class="bad">✂ some pieces cut</span>` : " · nothing cut");
+    $("mBar").innerHTML = tokenBar(f);
+    if (cut) { $("meter").classList.remove("cutflash"); void $("meter").offsetWidth; $("meter").classList.add("cutflash"); }
+  } else {
+    $("mText").innerHTML = `message #${tno}: answered by code, no AI call, so no prompt was built (bar shows the last prompt)`;
+  }
+  const H = 50, scale = (H - 12) / (CONTEXT - RESERVE);   // headroom so the limit line is visible
+  const lim = Math.max(...hist.map(h => h.limit || 0), 0);
+  $("hist").innerHTML = (lim ? `<div class="lim" style="bottom:${(lim * scale).toFixed(1)}px"><span>limit</span></div>` : "") +
+    hist.slice(-30).map((h, i, arr) => `<div class="h ${h.used ? (h.cut ? "cut" : i === arr.length - 1 ? "last" : "") : "noai"}" style="height:${(h.used * scale).toFixed(1)}px"
+      title="#${h.tno} ${esc(h.label)}: ${h.used ? n(h.used) + " / " + n(h.limit) + " tokens" + (h.cut ? ", cut" : "") : "no AI call"}"
+      onclick="document.getElementById('turn-${h.tno}')?.scrollIntoView({block:'start',behavior:'smooth'})"></div>`).join("");
+  const used = hist.filter(h => h.used).map(h => n(h.used));
+  $("hCap").textContent = used.length ? `History (largest prompt per message): ${used.slice(-8).join(" → ")}${used.length > 8 ? " (last 8)" : ""}. Click a mark to see that message's trace.`
+    : $("hCap").textContent;
+}
+function resetMeter() {
+  hist.length = 0; $("hist").innerHTML = ""; $("mBar").innerHTML = "";
+  $("mText").textContent = "fills in after the first message: the largest prompt sent to the AI for that message, out of 3,000 tokens";
+}
+
+function stepsHtml(trace, tno) {
+  const items = trace.map((e, i) => [stepFor(e), i]).filter(([s]) => s)
+    .map(([[cls, html], i]) => trace[i].kind === "BOT" ? `<li class="${cls}">${html}</li>`
+      : `<li class="${cls}" onclick="jump(${tno},${i})" title="show the log line">${html}<span class="ref">log ${i + 1}</span></li>`);
+  return items.length ? `<div class="steps"><h3>What happened</h3><ol>${items.join("")}</ol></div>` : "";
+}
+function jump(tno, i) {
+  const det = document.querySelector(`#turn-${tno} details.logs`);
+  if (det && !det.open) det.open = true;
+  const row = document.getElementById(`ev-${tno}-${i}`);
+  if (!row) return;
+  row.scrollIntoView({block: "center", behavior: "smooth"});
+  row.classList.remove("flash"); void row.offsetWidth; row.classList.add("flash");
+}
+
+function addTrace(title, trace) {
+  const box = $("trace");
+  box.querySelector(".empty")?.remove();
+  const div = document.createElement("div");
+  const tno = ++turnNo, rows = trace.map((e, i) => evHtml(e, i, tno)).join("");
+  div.className = "turn"; div.id = `turn-${tno}`;
+  div.innerHTML = `<div class="head">#${tno} <span class="q">${esc(title)}</span></div>` +
+    stepsHtml(trace, tno) +
+    `<details class="logs" open><summary>Log lines (${trace.length}): the exact events behind the steps above</summary>` +
+    (rows || `<div class="ev"><span class="tag t-STATE">INFO</span><div class="body">No events</div></div>`) + `</details>` +
+    summaryHtml(trace);
+  if (!title.startsWith("New session")) updateMeter(trace, tno, title);
+  box.appendChild(div);
+  box.scrollTop = div.offsetTop - box.offsetTop - 4;   // show the new message's steps first
+}
+$("rawToggle").onchange = () => $("trace").classList.toggle("showraw", $("rawToggle").checked);
+$("clearBtn").onclick = () => { $("trace").innerHTML = `<div class="empty">Trace cleared.</div>`; };
+
+// ---------- session + messages ----------
+async function newSession() {
+  const member = $("member").value === "__other" ? $("otherId").value.trim() : $("member").value;
+  if (!member) return addMsg("err", "Type a member ID first.");
+  setBusy(true);
+  $("chat").innerHTML = ""; setPending(null); resetMeter();
+  const wait = addMsg("bot thinking", "Starting session…");
+  try {
+    const d = await api("/start", {member, method: $("method").value, date: $("date").value, time: $("time").value});
+    wait.remove();
+    window.sessionOn = true;
+    $("sessionInfo").innerHTML = `${esc(d.method)} · member <b>${esc(d.member)}</b> · ${esc(d.date)} ${esc(d.time)}<br>model ${esc(d.model)} · session ${esc(d.session_id)}${d.resumed ? " · <b>resumed</b>" : ""}`;
+    if (d.warning) addMsg("err", d.warning);
+    d.messages.forEach(m => addMsg("bot", m.text));
+    setPending(d.pending);
+    addTrace(`New session: ${d.member}, ${d.method}`, d.trace);
+  } catch (e) { wait.remove(); window.sessionOn = false; addMsg("err", e.message); }
+  setBusy(false);
+  $("text").focus();
+}
+
+async function send(text) {
+  if (busy || !text) return;
+  addMsg("me", text);
+  setBusy(true);
+  const wait = addMsg("bot thinking", "thinking…");
+  try {
+    const d = await api("/message", {text});
+    wait.remove();
+    addMsg("bot", d.reply);
+    setPending(d.pending);
+    addTrace(text, d.trace);
+  } catch (e) { wait.remove(); addMsg("err", e.message); }
+  setBusy(false);
+  $("text").focus();
+}
+
+$("newBtn").onclick = newSession;
+$("send").onsubmit = ev => { ev.preventDefault(); const t = $("text").value.trim(); $("text").value = ""; send(t); };
+$("yesBtn").onclick = () => send("yes");
+$("noBtn").onclick = () => send("no");
+loadMembers();
+</script>
+</body>
+</html>
