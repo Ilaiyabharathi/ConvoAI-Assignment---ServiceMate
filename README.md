@@ -1,4 +1,4 @@
-# ServiceMate — FitZone gym assistant (AIMLCZG521 Assignment 1, Group 137)
+# ServiceMate — FitZone gym assistant (AIMLCZG521 Assignment 1, Group 137) 
 
 **Domain:** Gym membership · **Special challenge:** Small context window. Each LLM call must fit in 3,000 tokens, including 400 kept for the reply, and every turn logs what was cut.
 
